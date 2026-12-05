@@ -19,7 +19,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "ytblock@felix-lanz",
-      "strict_min_version": "121.0",
+      "strict_min_version": "128.0",
       "data_collection_permissions": {
         "required": ["none"]
       }
@@ -36,6 +36,13 @@
       "js": ["src/elements.js", "src/content.js"],
       "run_at": "document_start",
       "all_frames": false
+    },
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["src/page-category.js"],
+      "run_at": "document_start",
+      "all_frames": false,
+      "world": "MAIN"
     }
   ]
 }

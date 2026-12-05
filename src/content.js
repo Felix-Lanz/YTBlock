@@ -5,6 +5,8 @@
  *   - redirects away from blocked routes (e.g. /shorts/, /feed/subscriptions)
  *   - tracks time spent on YouTube and enforces a hard daily time limit
  *     with a full-page lockout overlay once the budget is spent.
+ *   - optionally exempts music (music.youtube.com and Music-category videos,
+ *     as published by page-category.js) from both of those.
  */
 (function () {
   "use strict";
@@ -12,10 +14,17 @@
   const STYLE_ID = "ytblock-style";
   const OVERLAY_ID = "ytblock-overlay";
   const HEARTBEAT_MS = 5000; // how often active time is accrued
+  const MUSIC_HOST = "music.youtube.com";
+  // How long to hold off the lockout on a /watch page while page-category.js
+  // works out whether the video is music.
+  const CATEGORY_GRACE_MS = 5000;
 
   let currentSettings = YTBLOCK.normalize({});
   let usage = { date: "", seconds: 0 };
   let overlayTimer = null;
+  let graceVideo = null;
+  let graceStart = 0;
+  let graceTimer = null;
 
   /* --------------------------- element hiding ----------------------------- */
 
@@ -47,6 +56,46 @@
       pauseAllVideos();
       location.replace("https://www.youtube.com/");
     }
+  }
+
+  /* ---------------------------- music detection --------------------------- */
+
+  function watchVideoId() {
+    if (location.pathname !== "/watch") return null;
+    return new URLSearchParams(location.search).get("v");
+  }
+
+  // "music", "other", or "unknown" (a /watch video whose category hasn't been
+  // published by page-category.js yet).
+  function musicState() {
+    if (location.hostname === MUSIC_HOST) return "music";
+    const vid = watchVideoId();
+    if (!vid) return "other";
+    const root = document.documentElement;
+    if (root.getAttribute("data-ytblock-video") !== vid) return "unknown";
+    return root.getAttribute("data-ytblock-category") === "Music" ? "music" : "other";
+  }
+
+  function isExemptMusic() {
+    return !!currentSettings.musicExempt && musicState() === "music";
+  }
+
+  // Still within the grace period for the current video's category lookup?
+  function inCategoryGrace() {
+    const vid = watchVideoId();
+    if (vid !== graceVideo) {
+      graceVideo = vid;
+      graceStart = Date.now();
+    }
+    return Date.now() - graceStart < CATEGORY_GRACE_MS;
+  }
+
+  function scheduleLimitRecheck() {
+    if (graceTimer) return;
+    graceTimer = setTimeout(function () {
+      graceTimer = null;
+      checkLimit();
+    }, 500);
   }
 
   /* --------------------------- time-limit logic --------------------------- */
@@ -187,11 +236,23 @@
       removeOverlay();
       return;
     }
-    if (usedSecondsToday() >= tl.minutes * 60) {
-      showOverlay();
-    } else {
+    if (usedSecondsToday() < tl.minutes * 60) {
       removeOverlay();
+      return;
     }
+    if (currentSettings.musicExempt) {
+      const m = musicState();
+      if (m === "music") {
+        removeOverlay();
+        return;
+      }
+      if (m === "unknown" && inCategoryGrace()) {
+        // Don't lock (and pause) a video that may turn out to be music.
+        scheduleLimitRecheck();
+        return;
+      }
+    }
+    showOverlay();
   }
 
   /* ------------------------------ orchestration --------------------------- */
@@ -223,12 +284,20 @@
     }
   });
 
-  // Accrue active time only while this tab is the focused, visible one.
+  // Accrue active time only while this tab is the focused, visible one, and
+  // not while it's showing exempt music.
   setInterval(function () {
-    if (document.visibilityState === "visible" && document.hasFocus()) {
+    if (
+      document.visibilityState === "visible" &&
+      document.hasFocus() &&
+      !isExemptMusic()
+    ) {
       accrueTime(HEARTBEAT_MS / 1000);
     }
   }, HEARTBEAT_MS);
+
+  // page-category.js publishes the current video's category.
+  document.addEventListener("ytblock-category", checkLimit);
 
   // YouTube is a single-page app: re-check on client-side nav.
   window.addEventListener("yt-navigate-finish", refresh, true);

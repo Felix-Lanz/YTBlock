@@ -241,6 +241,10 @@ body {
   gap: 10px;
 }
 
+.tl-music {
+  margin-top: 6px;
+}
+
 .tl-usage {
   margin-top: 10px;
 }

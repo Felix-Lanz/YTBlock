@@ -32,6 +32,8 @@
     tlEnable: document.getElementById("tlEnable"),
     tlSwitch: document.getElementById("tlSwitch"),
     tlMinutes: document.getElementById("tlMinutes"),
+    tlMusic: document.getElementById("tlMusic"),
+    tlMusicSwitch: document.getElementById("tlMusicSwitch"),
     tlBar: document.getElementById("tlBar"),
     tlUsage: document.getElementById("tlUsage")
   };
@@ -237,6 +239,16 @@
       ? "Snooze to unlock before you can turn the limit off"
       : "";
 
+    // Exempting music is "more lenient" → re-enabling it while the limit is
+    // active needs the open window. Turning it off is always allowed.
+    els.tlMusic.checked = !!settings.musicExempt;
+    els.tlMusic.disabled =
+      !settings.musicExempt && tl.enabled && state !== STATE.OPEN;
+    els.tlMusicSwitch.classList.toggle("locked", els.tlMusic.disabled);
+    els.tlMusicSwitch.title = els.tlMusic.disabled
+      ? "Snooze to unlock before you can exempt music again"
+      : "";
+
     els.tlMinutes.value = tl.minutes;
     // The field stays enabled (you may always lower it); raising it while the
     // limit is active is rejected in the change handler unless the window is open.
@@ -332,6 +344,22 @@
     save().then(render);
   }
 
+  function onTlMusicChange() {
+    const checked = els.tlMusic.checked;
+    // Exempting music loosens an active limit → only during the open window.
+    if (
+      checked &&
+      settings.timeLimit.enabled &&
+      currentState() !== STATE.OPEN
+    ) {
+      els.tlMusic.checked = false;
+      render();
+      return;
+    }
+    settings.musicExempt = checked;
+    save().then(render);
+  }
+
   function onTlMinutesChange() {
     let v = parseInt(els.tlMinutes.value, 10);
     if (isNaN(v)) v = settings.timeLimit.minutes;
@@ -404,6 +432,7 @@
   els.windowInput.addEventListener("change", onWindowChange);
   els.tlEnable.addEventListener("change", onTlEnableChange);
   els.tlMinutes.addEventListener("change", onTlMinutesChange);
+  els.tlMusic.addEventListener("change", onTlMusicChange);
 
   // Reflect external changes (e.g. window expiring while popup is open elsewhere,
   // or usage ticking up in another tab).

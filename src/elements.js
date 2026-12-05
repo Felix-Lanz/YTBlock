@@ -162,6 +162,9 @@
         enabled: false,
         minutes: 60
       },
+      // Music (music.youtube.com + Music-category videos) neither uses up the
+      // time limit nor gets locked out once it's reached.
+      musicExempt: true,
       // Snooze / lock state
       snoozeDelayMinutes: 30, // how long you must wait before you can unblock
       unlockWindowMinutes: 5, // how long the editing window stays open once ready
