@@ -7,8 +7,9 @@
  *   - To open that window you press Snooze, then wait `snoozeDelayMinutes`.
  *     Once the wait elapses you get `unlockWindowMinutes` to make changes,
  *     after which everything re-locks automatically.
- *   - Delay/window lengths can only be shortened while nothing is blocked or
- *     during an open window, so you can't trivially set the delay to zero.
+ *   - Delay/window lengths can only be changed while nothing is blocked and
+ *     the time limit is off, or during an open window, so you can't trivially
+ *     set the delay to zero.
  */
 (function () {
   "use strict";
@@ -31,6 +32,8 @@
     tlEnable: document.getElementById("tlEnable"),
     tlSwitch: document.getElementById("tlSwitch"),
     tlMinutes: document.getElementById("tlMinutes"),
+    tlMusic: document.getElementById("tlMusic"),
+    tlMusicSwitch: document.getElementById("tlMusicSwitch"),
     tlBar: document.getElementById("tlBar"),
     tlUsage: document.getElementById("tlUsage")
   };
@@ -93,6 +96,17 @@
     return YTBLOCK.ELEMENTS.some(function (e) {
       return settings.blocked[e.id];
     });
+  }
+
+  // Any guardrail in force — a blocked element or an enabled time limit.
+  function anyActive() {
+    return anyBlocked() || !!settings.timeLimit.enabled;
+  }
+
+  // Snooze delay/window lengths may only change while nothing is active
+  // (first-time setup) or during the open window.
+  function snoozeSettingsEditable() {
+    return currentState() === STATE.OPEN || !anyActive();
   }
 
   // Once the snooze window has fully elapsed, clear the marker so we don't
@@ -174,7 +188,7 @@
     if (state === STATE.LOCKED) {
       els.statusPill.textContent = "Locked";
       els.statusPill.className = "pill pill-locked";
-      els.lockMsg.innerHTML = anyBlocked()
+      els.lockMsg.innerHTML = anyActive()
         ? "Settings are <strong>locked</strong>. To turn anything off, snooze and wait."
         : "Turn things on freely. To unblock later you'll need to snooze first.";
       els.snoozeBtn.textContent =
@@ -204,17 +218,14 @@
   }
 
   function renderSettings() {
-    const state = currentState();
-    // Editable while nothing is blocked yet (first-time setup) or during the
-    // open window. Otherwise you can't weaken your own guardrails.
-    const editable = state === STATE.OPEN || !anyBlocked();
+    const editable = snoozeSettingsEditable();
     els.delayInput.value = settings.snoozeDelayMinutes;
     els.windowInput.value = settings.unlockWindowMinutes;
     els.delayInput.disabled = !editable;
     els.windowInput.disabled = !editable;
     els.settingsHint.textContent = editable
       ? "Changes save automatically."
-      : "Locked. Snooze to unlock, or clear all blocks, to change these.";
+      : "Locked. Snooze to unlock, or clear all blocks and the time limit, to change these.";
   }
 
   function renderTimeLimit() {
@@ -226,6 +237,16 @@
     els.tlSwitch.classList.toggle("locked", els.tlEnable.disabled);
     els.tlSwitch.title = els.tlEnable.disabled
       ? "Snooze to unlock before you can turn the limit off"
+      : "";
+
+    // Exempting music is "more lenient" → re-enabling it while the limit is
+    // active needs the open window. Turning it off is always allowed.
+    els.tlMusic.checked = !!settings.musicExempt;
+    els.tlMusic.disabled =
+      !settings.musicExempt && tl.enabled && state !== STATE.OPEN;
+    els.tlMusicSwitch.classList.toggle("locked", els.tlMusic.disabled);
+    els.tlMusicSwitch.title = els.tlMusic.disabled
+      ? "Snooze to unlock before you can exempt music again"
       : "";
 
     els.tlMinutes.value = tl.minutes;
@@ -323,6 +344,22 @@
     save().then(render);
   }
 
+  function onTlMusicChange() {
+    const checked = els.tlMusic.checked;
+    // Exempting music loosens an active limit → only during the open window.
+    if (
+      checked &&
+      settings.timeLimit.enabled &&
+      currentState() !== STATE.OPEN
+    ) {
+      els.tlMusic.checked = false;
+      render();
+      return;
+    }
+    settings.musicExempt = checked;
+    save().then(render);
+  }
+
   function onTlMinutesChange() {
     let v = parseInt(els.tlMinutes.value, 10);
     if (isNaN(v)) v = settings.timeLimit.minutes;
@@ -340,6 +377,10 @@
   }
 
   function onDelayChange() {
+    if (!snoozeSettingsEditable()) {
+      render();
+      return;
+    }
     let v = parseInt(els.delayInput.value, 10);
     if (isNaN(v)) v = settings.snoozeDelayMinutes;
     v = Math.max(1, Math.min(1440, v));
@@ -349,6 +390,10 @@
   }
 
   function onWindowChange() {
+    if (!snoozeSettingsEditable()) {
+      render();
+      return;
+    }
     let v = parseInt(els.windowInput.value, 10);
     if (isNaN(v)) v = settings.unlockWindowMinutes;
     v = Math.max(1, Math.min(120, v));
@@ -387,6 +432,7 @@
   els.windowInput.addEventListener("change", onWindowChange);
   els.tlEnable.addEventListener("change", onTlEnableChange);
   els.tlMinutes.addEventListener("change", onTlMinutesChange);
+  els.tlMusic.addEventListener("change", onTlMusicChange);
 
   // Reflect external changes (e.g. window expiring while popup is open elsewhere,
   // or usage ticking up in another tab).
