@@ -29,8 +29,9 @@ it **off** or **raising** the minutes requires an open snooze window.
   **Snooze**, then wait `snoozeDelayMinutes` (default 30). Once the wait
   elapses you get `unlockWindowMinutes` (default 5) to make changes, then
   everything re-locks automatically.
-- The delay/window lengths can only be shortened while nothing is blocked yet
-  or during an open window — so you can't just set the delay to zero.
+- The delay/window lengths can only be changed while nothing is blocked and
+  the time limit is off, or during an open window — so you can't just set the
+  delay to zero.
 
 The countdown is stored persistently, so you can close the popup, come back
 later, and the window will be open (or still counting) as expected.

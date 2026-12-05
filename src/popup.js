@@ -7,8 +7,9 @@
  *   - To open that window you press Snooze, then wait `snoozeDelayMinutes`.
  *     Once the wait elapses you get `unlockWindowMinutes` to make changes,
  *     after which everything re-locks automatically.
- *   - Delay/window lengths can only be shortened while nothing is blocked or
- *     during an open window, so you can't trivially set the delay to zero.
+ *   - Delay/window lengths can only be changed while nothing is blocked and
+ *     the time limit is off, or during an open window, so you can't trivially
+ *     set the delay to zero.
  */
 (function () {
   "use strict";
@@ -95,6 +96,17 @@
     });
   }
 
+  // Any guardrail in force — a blocked element or an enabled time limit.
+  function anyActive() {
+    return anyBlocked() || !!settings.timeLimit.enabled;
+  }
+
+  // Snooze delay/window lengths may only change while nothing is active
+  // (first-time setup) or during the open window.
+  function snoozeSettingsEditable() {
+    return currentState() === STATE.OPEN || !anyActive();
+  }
+
   // Once the snooze window has fully elapsed, clear the marker so we don't
   // keep recomputing an expired window.
   function reapExpired() {
@@ -174,7 +186,7 @@
     if (state === STATE.LOCKED) {
       els.statusPill.textContent = "Locked";
       els.statusPill.className = "pill pill-locked";
-      els.lockMsg.innerHTML = anyBlocked()
+      els.lockMsg.innerHTML = anyActive()
         ? "Settings are <strong>locked</strong>. To turn anything off, snooze and wait."
         : "Turn things on freely. To unblock later you'll need to snooze first.";
       els.snoozeBtn.textContent =
@@ -204,17 +216,14 @@
   }
 
   function renderSettings() {
-    const state = currentState();
-    // Editable while nothing is blocked yet (first-time setup) or during the
-    // open window. Otherwise you can't weaken your own guardrails.
-    const editable = state === STATE.OPEN || !anyBlocked();
+    const editable = snoozeSettingsEditable();
     els.delayInput.value = settings.snoozeDelayMinutes;
     els.windowInput.value = settings.unlockWindowMinutes;
     els.delayInput.disabled = !editable;
     els.windowInput.disabled = !editable;
     els.settingsHint.textContent = editable
       ? "Changes save automatically."
-      : "Locked. Snooze to unlock, or clear all blocks, to change these.";
+      : "Locked. Snooze to unlock, or clear all blocks and the time limit, to change these.";
   }
 
   function renderTimeLimit() {
@@ -340,6 +349,10 @@
   }
 
   function onDelayChange() {
+    if (!snoozeSettingsEditable()) {
+      render();
+      return;
+    }
     let v = parseInt(els.delayInput.value, 10);
     if (isNaN(v)) v = settings.snoozeDelayMinutes;
     v = Math.max(1, Math.min(1440, v));
@@ -349,6 +362,10 @@
   }
 
   function onWindowChange() {
+    if (!snoozeSettingsEditable()) {
+      render();
+      return;
+    }
     let v = parseInt(els.windowInput.value, 10);
     if (isNaN(v)) v = settings.unlockWindowMinutes;
     v = Math.max(1, Math.min(120, v));
